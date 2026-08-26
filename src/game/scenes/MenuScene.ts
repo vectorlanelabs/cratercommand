@@ -27,6 +27,7 @@ import {
   type VisualSystem,
   type WallMode
 } from '../types/GameTypes';
+import { nameZoneX2 } from './menuHitZones';
 
 type Slot = ControllerKind;
 
@@ -275,13 +276,15 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private handlePointerDownMain(x: number, y: number): void {
-    // Player NAME label area sits to the LEFT of each controller box. Tapping
-    // there opens a prompt to set a display name. We check this BEFORE the
-    // controller-cycle box test below so the regions don't conflict.
+    // Player NAME label area sits to the LEFT of each controller box in
+    // classic/retroPixel/bananas; in hiRes it sits inside the card and the
+    // zone covers the leading card area. Tapping there opens a prompt to set
+    // a display name. We check this BEFORE the controller-cycle box test
+    // below so the regions don't conflict.
     const rows = this.slotRowRects();
     for (let i = 0; i < rows.length; i += 1) {
       const r = rows[i];
-      const labelHit = x >= 100 && x < r.x && y >= r.y && y <= r.y + r.h;
+      const labelHit = x >= 100 && x < nameZoneX2(this.visualSystem, r.x) && y >= r.y && y <= r.y + r.h;
       if (labelHit) {
         this.openNameEditor(i);
         return;
@@ -575,10 +578,10 @@ export class MenuScene extends Phaser.Scene {
     // Hitbox geometry must match the box each drawSlotRow* actually draws for
     // the current visual mode, or taps land on empty space / miss the visible card.
     if (this.visualSystem === 'hiRes') {
-      return ys.map((y) => ({ x: 88, y, w: 784, h: 40 }));
+      return ys.map((y) => ({ x: 88, y: y - 6, w: 784, h: 40 }));
     }
     if (this.visualSystem === 'retroPixel') {
-      return ys.map((y) => ({ x: 280, y, w: 396, h: 36 }));
+      return ys.map((y) => ({ x: 280, y: y - 6, w: 396, h: 36 }));
     }
     return ys.map((y) => ({ x: 280, y: y - 6, w: 400, h: 40 }));
   }
