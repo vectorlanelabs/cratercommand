@@ -572,7 +572,15 @@ export class MenuScene extends Phaser.Scene {
 
   private slotRowRects(): Array<{ x: number; y: number; w: number; h: number }> {
     const ys = [140, 200];
-    return ys.map((y) => ({ x: 240, y: y - 6, w: 480, h: 46 }));
+    // Hitbox geometry must match the box each drawSlotRow* actually draws for
+    // the current visual mode, or taps land on empty space / miss the visible card.
+    if (this.visualSystem === 'hiRes') {
+      return ys.map((y) => ({ x: 88, y, w: 784, h: 40 }));
+    }
+    if (this.visualSystem === 'retroPixel') {
+      return ys.map((y) => ({ x: 280, y, w: 396, h: 36 }));
+    }
+    return ys.map((y) => ({ x: 280, y: y - 6, w: 400, h: 40 }));
   }
 
   private render(): void {
@@ -969,7 +977,7 @@ export class MenuScene extends Phaser.Scene {
     this.addText(GAME_CONFIG.width / 2 - 156, 417, 'VISUALS', 0xd8cfc4, '10px', 'JetBrains Mono', 2.2, { alpha: 0.5, weight: '400' });
 
     // Value: 11px right-aligned WITH letterspacing
-    const visualsLabel = this.visualSystem === 'hiRes' ? 'HI-RES' : 'RETRO PIXEL';
+    const visualsLabel = 'HI-RES';
     const visualsValueObj = this.add.text(0, 0, visualsLabel, {
       color: Phaser.Display.Color.IntegerToColor(0xffb347).rgba,
       fontFamily: 'JetBrains Mono',

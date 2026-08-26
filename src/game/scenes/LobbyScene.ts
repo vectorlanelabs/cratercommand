@@ -102,6 +102,10 @@ export class LobbyScene extends Phaser.Scene {
 
   update(): void {
     if (Phaser.Input.Keyboard.JustDown(this.escKey)) {
+      const active = document.activeElement;
+      if (active === this.nameInput || active === this.codeInput) {
+        return;
+      }
       this.bail();
       return;
     }

@@ -29,7 +29,7 @@ interface SimulationResult {
 }
 
 export class AISystem {
-  private tosserMemory: Map<PlayerId, { angle: number; power: number; missBy: number } | null> = new Map();
+  private tosserMemory: Map<PlayerId, { angle: number; power: number } | null> = new Map();
 
   /**
    * Compute the AI's intended firing solution for the active tank.
@@ -106,7 +106,7 @@ export class AISystem {
         if (budget < 2000) break;
         const randomIdx = Math.floor(Math.random() * affordableWeapons.length);
         const key = affordableWeapons[randomIdx];
-        const price = economy.priceFor(key, round, sale);
+        const price = economy.priceFor(key, round, sale, marketFactors);
         if (price <= budget) {
           plan[key] = (plan[key] ?? 0) + 1;
           budget -= price;
@@ -135,7 +135,7 @@ export class AISystem {
       for (const key of priorities) {
         if (bundleCount >= maxBundles) break;
 
-        const price = economy.priceFor(key, round, sale);
+        const price = economy.priceFor(key, round, sale, marketFactors);
         if (price > 0 && price <= budget) {
           plan[key] = (plan[key] ?? 0) + 1;
           budget -= price;
@@ -322,7 +322,7 @@ export class AISystem {
     }
 
     // Store solution for next call
-    this.tosserMemory.set(shooter.id, { angle: bestAngle, power: bestPower, missBy: bestDist });
+    this.tosserMemory.set(shooter.id, { angle: bestAngle, power: bestPower });
 
     // Noise: ±6° angle, ±8 power
     const angle = Phaser.Math.Clamp(
@@ -339,16 +339,17 @@ export class AISystem {
     return { angle, power, weaponIndex };
   }
 
-  // -------- SPOILER --------
-  // Fine grid search, all weapons. Cannot compensate for viscosity.
-  // When viscosity > 0, add extra noise ±8°/±10 power.
-  private decideSpoiler(
+  // Shared fine grid search used by Spoiler and Cyborg: sweeps weapon x angle x power
+  // for the best proximity/damage score, then applies aiming noise (with an optional
+  // extra penalty when the terrain is viscous).
+  private fineGridSearch(
     shooter: TankState,
     target: TankState,
     wind: WindState,
     terrainSystem: TerrainSystem,
     terrainData: TerrainData,
-    physics: PhysicsSettings
+    physics: PhysicsSettings,
+    applyViscosityPenalty: boolean
   ): AIDecision {
     const facingLeft = target.x < shooter.x;
     const angleStart = facingLeft ? 95 : 25;
@@ -359,11 +360,21 @@ export class AISystem {
     let bestWeaponIndex = 0;
     let bestScore = -Infinity;
 
-    GAME_CONFIG.weapons.forEach((weapon, weaponIndex) => {
-      const ammo = shooter.ammo[weapon.id];
-      if (ammo !== -1 && ammo <= 0) return;
-      if (weapon.damage <= 0) return;
+    // Cap the search to the highest-damage owned weapons: simulating every
+    // owned weapon at every angle/power step gets expensive as the arsenal
+    // grows, and low-damage weapons rarely win on score anyway.
+    const MAX_SEARCH_WEAPONS = 10;
+    const candidates = GAME_CONFIG.weapons
+      .map((weapon, weaponIndex) => ({ weapon, weaponIndex }))
+      .filter(({ weapon }) => {
+        const ammo = shooter.ammo[weapon.id];
+        if (ammo !== -1 && ammo <= 0) return false;
+        return weapon.damage > 0;
+      })
+      .sort((a, b) => b.weapon.damage - a.weapon.damage)
+      .slice(0, MAX_SEARCH_WEAPONS);
 
+    candidates.forEach(({ weapon, weaponIndex }) => {
       for (let angle = angleStart; angle <= angleEnd; angle += 4) {
         for (let power = 25; power <= 100; power += 5) {
           const result = this.simulateShot(shooter, angle, power, weapon, wind, terrainSystem, terrainData, physics);
@@ -388,7 +399,7 @@ export class AISystem {
     let powerNoise = (Math.random() * 2 - 1) * 2;
 
     // Viscosity penalty: add extra noise
-    if (physics.viscosity > 0) {
+    if (applyViscosityPenalty && physics.viscosity > 0) {
       angleNoise += (Math.random() * 2 - 1) * 8;
       powerNoise += (Math.random() * 2 - 1) * 10;
     }
@@ -407,8 +418,22 @@ export class AISystem {
     return { angle, power, weaponIndex: bestWeaponIndex };
   }
 
+  // -------- SPOILER --------
+  // Fine grid search, all weapons. Cannot compensate for viscosity.
+  // When viscosity > 0, add extra noise ±8°/±10 power.
+  private decideSpoiler(
+    shooter: TankState,
+    target: TankState,
+    wind: WindState,
+    terrainSystem: TerrainSystem,
+    terrainData: TerrainData,
+    physics: PhysicsSettings
+  ): AIDecision {
+    return this.fineGridSearch(shooter, target, wind, terrainSystem, terrainData, physics, true);
+  }
+
   // -------- CYBORG --------
-  // Spoiler's search (with correct viscosity) + tactical targeting.
+  // Same fine grid search as Spoiler, but without the extra viscosity noise penalty.
   // Tactical targeting happens via pickTarget; decideCyborg uses the fine grid search.
   private decideCyborg(
     shooter: TankState,
@@ -420,52 +445,7 @@ export class AISystem {
     physics: PhysicsSettings,
     _profiles: PlayerProfile[]
   ): AIDecision {
-    const facingLeft = target.x < shooter.x;
-    const angleStart = facingLeft ? 95 : 25;
-    const angleEnd = facingLeft ? 155 : 85;
-
-    let bestAngle = (angleStart + angleEnd) / 2;
-    let bestPower = 60;
-    let bestWeaponIndex = 0;
-    let bestScore = -Infinity;
-
-    GAME_CONFIG.weapons.forEach((weapon, weaponIndex) => {
-      const ammo = shooter.ammo[weapon.id];
-      if (ammo !== -1 && ammo <= 0) return;
-      if (weapon.damage <= 0) return;
-
-      for (let angle = angleStart; angle <= angleEnd; angle += 4) {
-        for (let power = 25; power <= 100; power += 5) {
-          const result = this.simulateShot(shooter, angle, power, weapon, wind, terrainSystem, terrainData, physics);
-          if (result.hitOutOfBounds) continue;
-          const dx = result.landX - target.x;
-          const dy = result.landY - target.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          const proximityScore = 200 / (dist + 10);
-          const score = proximityScore * (weapon.damage / 35);
-          if (score > bestScore) {
-            bestScore = score;
-            bestAngle = angle;
-            bestPower = power;
-            bestWeaponIndex = weaponIndex;
-          }
-        }
-      }
-    });
-
-    // Base noise: ±1.5°, ±2 power (same as Spoiler, NO extra viscosity penalty)
-    const angle = Phaser.Math.Clamp(
-      bestAngle + (Math.random() * 2 - 1) * 1.5,
-      GAME_CONFIG.aiming.minAngle,
-      GAME_CONFIG.aiming.maxAngle
-    );
-    const power = Phaser.Math.Clamp(
-      bestPower + (Math.random() * 2 - 1) * 2,
-      GAME_CONFIG.aiming.minPower,
-      GAME_CONFIG.aiming.maxPower
-    );
-
-    return { angle, power, weaponIndex: bestWeaponIndex };
+    return this.fineGridSearch(shooter, target, wind, terrainSystem, terrainData, physics, false);
   }
 
   /**

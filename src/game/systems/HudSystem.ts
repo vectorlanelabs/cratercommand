@@ -570,8 +570,8 @@ export class HudSystem {
     // evenly across the top and move the wind/round indicators to a single
     // center strip below the player cards.
     if (n === 2) {
-      this.drawPlayerCard(0, 20, tanks, match);
-      this.drawPlayerCard(1, 836, tanks, match);
+      this.drawPlayerCard(0, 20, tanks, match, false);
+      this.drawPlayerCard(1, 836, tanks, match, true);
       this.addText(382, 6, 'CRATER COMMAND', colors.magenta, GAME_CONFIG.font.large);
       const arrow = turn.wind.direction < 0 ? '<--' : '-->';
       this.addText(398, 42, 'Wind:', colors.white, GAME_CONFIG.font.medium);
@@ -596,7 +596,7 @@ export class HudSystem {
     const usableW = GAME_CONFIG.width - 40;
     const slotW = usableW / n;
     for (let i = 0; i < n; i += 1) {
-      this.drawPlayerCard(i as PlayerId, 20 + i * slotW, tanks, match);
+      this.drawPlayerCard(i as PlayerId, 20 + i * slotW, tanks, match, i === n - 1);
     }
 
     const arrow = turn.wind.direction < 0 ? '<--' : '-->';
@@ -612,16 +612,23 @@ export class HudSystem {
       GAME_CONFIG.font.small
     );
     this.addText(GAME_CONFIG.width - 160, stripY + 1, 'CRATER COMMAND', colors.magenta, GAME_CONFIG.font.small);
+
+    // Physics indicator (only show if non-default)
+    this.drawPhysicsIndicator(GAME_CONFIG.width / 2 - 40, stripY + 20, match);
   }
 
-  private drawPlayerCard(id: PlayerId, x: number, tanks: TankState[], match: MatchState): void {
+  private drawPlayerCard(id: PlayerId, x: number, tanks: TankState[], match: MatchState, alignNameRight = false): void {
     const palette = getPlayerPalette(id, 'classic');
     const profile = match.profiles[id];
     const tank = tanks[id];
     if (!profile || !tank) return;
 
     const name = profile.displayName ?? `PLAYER ${id + 1}`;
-    this.addText(x, 6, name, palette.primary, GAME_CONFIG.font.large);
+    if (alignNameRight) {
+      this.addText(GAME_CONFIG.width - 20, 6, name, palette.primary, GAME_CONFIG.font.large, undefined, undefined, { originX: 1 });
+    } else {
+      this.addText(x, 6, name, palette.primary, GAME_CONFIG.font.large);
+    }
     this.addText(x, 30, CONTROLLER_LABELS[profile.controller], GAME_CONFIG.colors.dimGray, GAME_CONFIG.font.tiny);
     this.addText(x + 28, 42, `${tank.health}`, GAME_CONFIG.colors.white, GAME_CONFIG.font.large);
     this.addText(x, 68, `$${profile.cash}  W:${profile.wins}`, GAME_CONFIG.colors.yellow, GAME_CONFIG.font.small);
@@ -708,9 +715,9 @@ export class HudSystem {
     this.addText(936, 10, p2Name, bananasInk(0xff55ff), '14px', 'Courier New', undefined, { originX: 1 });
 
     this.graphics.fillStyle(bananasInk(0x0000aa), 1);
-    this.graphics.fillRect(0, top, 960, 134);
+    this.graphics.fillRect(0, top, GAME_CONFIG.width, 134);
     this.graphics.fillStyle(bananasInk(0xffffff), 1);
-    this.graphics.fillRect(0, top, 960, 2);
+    this.graphics.fillRect(0, top, GAME_CONFIG.width, 2);
 
     bananasBox(this.graphics, 8, 366, 208, 122, bananasInk(0x000000), bananasInk(0xffffff));
     this.addText(88, 374, 'SCORE', bananasInk(0xffffff), '14px', 'Courier New');
@@ -777,9 +784,9 @@ export class HudSystem {
     this.addText(772, 468, 'GRAVITY 9.8', bananasInk(0xaaaaaa), '14px', 'Courier New');
 
     this.graphics.fillStyle(bananasInk(0x000000), 1);
-    this.graphics.fillRect(0, 494, 960, 46);
+    this.graphics.fillRect(0, 494, GAME_CONFIG.width, 46);
     this.graphics.fillStyle(bananasInk(0xffffff), 1);
-    this.graphics.fillRect(0, 494, 960, 2);
+    this.graphics.fillRect(0, 494, GAME_CONFIG.width, 2);
     this.addText(16, 504, '<- -> ANGLE   UP DN VELOCITY   SPACE THROW', bananasInk(0x55ffff), '14px', 'Courier New');
     this.addText(16, 522, 'V CYCLE DISPLAY   ENTER NEXT   ESC MENU', bananasInk(0x55ffff), '14px', 'Courier New');
 
@@ -1121,7 +1128,7 @@ export class HudSystem {
     this.graphics.lineStyle(3, colors.magenta, 1);
     this.graphics.strokeRect(344, top + 116, 174, 12);
     this.graphics.fillStyle(colors.magenta, 0.85);
-    this.graphics.fillRect(346, top + 118, activeTank.power * 1.7, 8);
+    this.graphics.fillRect(346, top + 118, (activeTank.power / GAME_CONFIG.aiming.maxPower) * 170, 8);
   }
 
   private drawSelectedWeapon(weapon: WeaponDefinition, activeTank: TankState, top: number): void {
@@ -1193,7 +1200,6 @@ export class HudSystem {
   }
 
   private drawCenterBanner(line1: string, line2: string, visualSystem: VisualSystem = 'classic'): void {
-    const palette = this.uiPalette(visualSystem);
     const w = 560;
     const h = 110;
     const x = (GAME_CONFIG.width - w) / 2;
@@ -1231,6 +1237,7 @@ export class HudSystem {
       this.addText(x + 24, y + 68, line2, GAME_CONFIG.colors.white, GAME_CONFIG.font.medium);
     } else {
       // Classic: original treatment
+      const palette = this.uiPalette(visualSystem);
       this.graphics.fillStyle(GAME_CONFIG.colors.black, 0.82);
       this.graphics.fillRect(x, y, w, h);
       this.graphics.lineStyle(3, palette.frame, 1);
@@ -2032,7 +2039,7 @@ export class HudSystem {
     // ===== CONSOLE BAND (3-stop gradient) =====
     // 3-stop gradient for console background
     this.graphics.fillGradientStyle(0x3d2817, 0x3d2817, 0x2a1d14, 0x2a1d14, 1, 1, 1, 1);
-    this.graphics.fillRect(0, top, GAME_CONFIG.width, 182);
+    this.graphics.fillRect(0, top, GAME_CONFIG.width, GAME_CONFIG.layout.consoleHeight);
     // Faded hairline at top
     this.graphics.lineStyle(1, 0xffb347, 0.14);
     this.graphics.beginPath();
@@ -2050,7 +2057,7 @@ export class HudSystem {
     // Angle panel: title, range @.3, numeral 44px +glow, dial r69 at top+116
     this.drawHiResPanelFrame(220, top + 8, 176, 122, '');
     this.addText(232, top + 14, 'ANGLE', 0xffb347, '9px', 'JetBrains Mono', 4.68, { alpha: 0.85, weight: '400' });
-    this.addText(356, top + 14, '15–165', 0xf4ece2, '9px', 'JetBrains Mono', undefined, { alpha: 0.3, originX: 1, weight: '400' });
+    this.addText(356, top + 14, `${GAME_CONFIG.aiming.minAngle}–${GAME_CONFIG.aiming.maxAngle}`, 0xf4ece2, '9px', 'JetBrains Mono', undefined, { alpha: 0.3, originX: 1, weight: '400' });
     // 44px numeral + glow effect
     this.addText(231, top + 42, `${Math.round(activeTank.angle)}`, activePalette.primary, '44px', 'Barlow Condensed', undefined, { weight: '600' });
     const angleNum = this.texts[this.texts.length - 1];
@@ -2275,22 +2282,25 @@ export class HudSystem {
   private drawHiResAngleDial(cx: number, cy: number, tank: TankState, highlightColor: number): void {
     const radius = 69; // 2x larger dial (r34 → r69)
 
-    // Main arc outline: 15°–165° (range)
+    const minAngle = GAME_CONFIG.aiming.minAngle;
+    const maxAngle = GAME_CONFIG.aiming.maxAngle;
+
+    // Main arc outline: minAngle°–maxAngle° (range)
     this.graphics.lineStyle(2, 0xffffff, 0.14);
     this.graphics.beginPath();
-    this.graphics.arc(cx, cy, radius, Phaser.Math.DegToRad(-165), Phaser.Math.DegToRad(-15), false);
+    this.graphics.arc(cx, cy, radius, Phaser.Math.DegToRad(-maxAngle), Phaser.Math.DegToRad(-minAngle), false);
     this.graphics.strokePath();
 
-    // Active sweep arc: 15° → angle with rgba(90,169,255,.55)
+    // Active sweep arc: minAngle° → angle with rgba(90,169,255,.55)
     const needleRad = Phaser.Math.DegToRad(tank.angle);
-    const startRad = Phaser.Math.DegToRad(15);
+    const startRad = Phaser.Math.DegToRad(minAngle);
     this.graphics.lineStyle(8, 0x5aa9ff, 0.55);
     this.graphics.beginPath();
-    this.graphics.arc(cx, cy, radius - 4, startRad, needleRad, tank.angle < 15);
+    this.graphics.arc(cx, cy, radius - 4, startRad, needleRad, tank.angle < minAngle);
     this.graphics.strokePath();
 
-    // 3 ticks at 15°, 90°, 165° (not 5)
-    const tickDegrees = [15, 90, 165];
+    // 3 ticks at minAngle°, 90°, maxAngle° (not 5)
+    const tickDegrees = [minAngle, 90, maxAngle];
     this.graphics.lineStyle(2, 0xffffff, 0.25);
     tickDegrees.forEach((deg) => {
       const rad = Phaser.Math.DegToRad(deg);
