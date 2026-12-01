@@ -17,6 +17,11 @@ jobs:
       - run: npm ci
       - run: npx vitest run
       - run: npm run build
+      - name: Ensure Cloudflare Pages project exists
+        run: npx wrangler pages project create cratercommand --production-branch=main || true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: eec6d2e0e0f26ba153b3b5014a28067c
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
         with:
