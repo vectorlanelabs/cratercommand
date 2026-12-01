@@ -1,6 +1,6 @@
 # Crater Command
 
-**Play it now: https://vectorlanelabs.github.io/cratercommand/**
+**Play it now: https://cratercommand.vectorlane.dev**
 
 A browser artillery game in the spirit of **Scorched Earth** — destructible
 terrain, a 39-weapon arsenal, shields and guidance systems, five CPU
